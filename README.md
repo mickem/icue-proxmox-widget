@@ -1,4 +1,4 @@
-# Proxmox Dashboard for the Corsair Xeneon Edge
+# Free Proxmox Dashboard for the Corsair Xeneon Edge
 
 An iCUE widget that puts your Proxmox homelab on the Xeneon Edge: every server's health, the nodes, your VMs and containers, storage and backups, beside your main screen. A small Rust program, `pvestatus`, reads your servers with your own read-only API tokens and serves the figures to the widget on `127.0.0.1`.
 
@@ -52,7 +52,7 @@ You need Windows 10/11, iCUE 5.54 or newer and a Xeneon Edge, and Proxmox VE 7+,
    ```powershell
    .\pvestatus.exe setup
    ```
-6. **Add the widget.** Double-click the `.icuewidget` file, or in iCUE open the Xeneon Edge, **Widgets**, **+**. Drag **Proxmox Dashboard** into a slot and allow access to `127.0.0.1:47610` if asked.
+6. **Add the widget.** Double-click the `.icuewidget` file, or in iCUE open the Xeneon Edge, **Widgets**, **+**. Drag **Free Proxmox Dashboard** into a slot and allow access to `127.0.0.1:47610` if asked.
 
 To try the widget without a server: `.\pvestatus.exe serve --demo`, then open <http://127.0.0.1:47610/>.
 
