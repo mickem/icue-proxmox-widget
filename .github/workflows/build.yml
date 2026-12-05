@@ -1,0 +1,79 @@
+name: build
+
+# Every push and pull request: test the daemon, build it and package the widget.
+# A tag like v0.1.0: also publish a GitHub release with the downloads.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: daemon
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Read versions
+        id: version
+        run: |
+          $widget = (Get-Content widget/manifest.json -Raw | ConvertFrom-Json).version
+          $daemon = (Select-String -Path daemon/Cargo.toml -Pattern '^version\s*=\s*"(.+)"').Matches[0].Groups[1].Value
+          if ($widget -ne $daemon) { throw "widget/manifest.json version $widget differs from daemon/Cargo.toml version $daemon" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$widget") {
+            throw "tag $env:GITHUB_REF_NAME does not match version $widget (expected v$widget)"
+          }
+          "version=$widget" >> $env:GITHUB_OUTPUT
+
+      - name: Test daemon
+        run: cargo test --release --manifest-path daemon/Cargo.toml
+
+      - name: Build daemon and package widget
+        run: ./build.ps1
+
+      - name: Assemble downloads
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          New-Item -ItemType Directory -Force release | Out-Null
+          Compress-Archive -Path dist/pvestatus.exe, dist/pvestatusd.exe -DestinationPath "release/pvestatus-$v-windows-x64.zip"
+          Copy-Item "dist/proxmox-dashboard-$v.icuewidget" release/
+          Get-ChildItem release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proxmox-dashboard-${{ steps.version.outputs.version }}
+          path: release/*
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true

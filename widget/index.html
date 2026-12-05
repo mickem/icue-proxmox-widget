@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>'Proxmox Dashboard'</title>
+		<link rel="icon" type="image/svg+xml" href="icon.svg" />
+
+		<meta
+			name="x-icue-property"
+			content="view"
+			data-label="'Show'"
+			data-type="combobox"
+			data-values="[{'key':'overview','value':'Overview with page tabs'},{'key':'nodes','value':'Nodes'},{'key':'guests','value':'Guests'},{'key':'storage','value':'Storage'},{'key':'backups','value':'Backups'},{'key':'remotes','value':'Datacenter Manager'}]"
+			data-default="'overview'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="connection"
+			data-label="'Connection (empty for all)'"
+			data-type="textfield"
+			data-default="''"
+		/>
+		<meta
+			name="x-icue-property"
+			content="guestFilter"
+			data-label="'Guests'"
+			data-type="combobox"
+			data-values="[{'key':'all','value':'All'},{'key':'running','value':'Running'},{'key':'stopped','value':'Stopped'},{'key':'qemu','value':'VMs'},{'key':'lxc','value':'Containers'}]"
+			data-default="'all'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="clock"
+			data-label="'Clock'"
+			data-type="combobox"
+			data-values="[{'key':'24','value':'24-hour'},{'key':'12','value':'12-hour'},{'key':'off','value':'Off'}]"
+			data-default="'24'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="textSize"
+			data-label="'Text Size'"
+			data-type="combobox"
+			data-values="[{'key':'xs','value':'Extra Small'},{'key':'small','value':'Small'},{'key':'medium','value':'Medium'},{'key':'large','value':'Large'}]"
+			data-default="'small'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="textColor"
+			data-label="'Text Color'"
+			data-type="color"
+			data-default="'#E6E8EB'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="accentColor"
+			data-label="'Accent Color'"
+			data-type="color"
+			data-default="'#E57000'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="backgroundColor"
+			data-label="'Background'"
+			data-type="color"
+			data-default="'#101318'"
+		/>
+		<meta
+			name="x-icue-property"
+			content="transparency"
+			data-label="'Widget Transparency'"
+			data-type="slider"
+			data-default="92"
+			data-min="0"
+			data-max="100"
+			data-step="1"
+			data-unit-label="'%'"
+		/>
+
+		<script type="application/json" id="x-icue-groups">
+		[
+			{
+				"title": "'Content'",
+				"properties": ["view", "connection", "guestFilter", "clock"],
+				"info": "'Needs pvestatus running on this PC (port 47610). Connection: the name of one connection from its configuration, or empty for all. Tap a tab to turn the page, tap a list for its next rows.'"
+			},
+			{
+				"title": "'Appearance'",
+				"properties": ["textSize", "textColor", "accentColor", "backgroundColor", "transparency"]
+			}
+		]
+		</script>
+	</head>
+	<body>
+		<style>
+			:root {
+				--text: #e6e8eb;
+				--accent: #e57000;
+				--bg: rgba(16, 19, 24, 0.92);
+				--muted: color-mix(in srgb, var(--text) 58%, transparent);
+				--faint: color-mix(in srgb, var(--text) 10%, transparent);
+				--ok: #3fb950;
+				--warn: #e3b341;
+				--crit: #f85149;
+				--idle: #8b949e;
+				--scale: 1.1;
+				--u: clamp(calc(9px * var(--scale)), calc(min(4.2vh, 3.4vw) * var(--scale)), calc(24px * var(--scale)));
+			}
+			* { box-sizing: border-box; margin: 0; padding: 0; }
+			html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+			body {
+				font-family: "Segoe UI", system-ui, sans-serif;
+				color: var(--text);
+				font-size: var(--u);
+				font-variant-numeric: tabular-nums;
+				-webkit-user-select: none; user-select: none;
+				touch-action: manipulation;
+			}
+			#app {
+				position: absolute; inset: 0;
+				display: flex; flex-direction: column;
+				background: var(--bg);
+				border-radius: calc(var(--u) * 0.7);
+				padding: calc(var(--u) * 0.6) calc(var(--u) * 0.8);
+				gap: calc(var(--u) * 0.45);
+			}
+			/* ---- header ---- */
+			.header { display: flex; align-items: center; gap: calc(var(--u) * 0.6); flex: none; min-width: 0; }
+			.header .title { color: var(--accent); font-weight: 700; white-space: nowrap; font-size: 0.95em; }
+			.header .sub { color: var(--muted); font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+			.header .right { margin-left: auto; display: flex; align-items: center; gap: calc(var(--u) * 0.6); white-space: nowrap; }
+			.header .clock { font-weight: 600; font-size: 0.95em; }
+			.header .offline { color: var(--crit); font-weight: 700; font-size: 0.8em; }
+			.pill { font-size: 0.75em; font-weight: 700; border-radius: 1em; padding: 0.05em 0.6em; }
+			.pill.crit { background: color-mix(in srgb, var(--crit) 22%, transparent); color: var(--crit); }
+			.pill.warn { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+			.pill.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+
+			/* ---- tabs ---- */
+			.tabs { display: flex; gap: calc(var(--u) * 0.3); flex: none; }
+			.tab {
+				position: relative; flex: 1 1 0; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+				font-size: 0.78em; font-weight: 600; color: var(--muted);
+				padding: 0.35em 0.4em; border-radius: 0.5em; background: var(--faint);
+			}
+			.tab.on { color: var(--text); background: color-mix(in srgb, var(--accent) 30%, transparent); }
+			.tab .dot { position: absolute; top: 0.3em; right: 0.35em; width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--crit); }
+			.tab .dot.warn { background: var(--warn); }
+
+			/* ---- body ---- */
+			#body { flex: 1; min-height: 0; display: flex; gap: calc(var(--u) * 0.7); }
+			.col { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: calc(var(--u) * 0.35); }
+			.col.narrow { flex: 0.8 1 0; }
+			.col.fit { flex: 0 1 auto; }
+			.sec { font-size: 0.7em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); display: flex; gap: 0.6em; flex: none; }
+			.sec .more { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 600; }
+			.list { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: calc(var(--u) * 0.3); }
+			.list.cards { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); align-content: start; }
+			.empty { color: var(--muted); font-size: 0.85em; padding: 0.3em 0; }
+			.allgood { color: var(--ok); font-weight: 600; display: flex; align-items: center; gap: 0.5em; }
+
+			.row {
+				display: grid; align-items: center;
+				grid-template-columns: auto minmax(0, 1fr) auto;
+				column-gap: 0.6em; row-gap: 0.15em;
+				background: var(--faint); border-radius: 0.45em;
+				padding: 0.35em 0.6em; flex: none; min-width: 0;
+			}
+			.row .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+			.row .name small { color: var(--muted); font-weight: 400; margin-left: 0.4em; }
+			.row .meta { color: var(--muted); font-size: 0.78em; white-space: nowrap; text-align: right; }
+			.row .line { grid-column: 2 / span 2; font-size: 0.76em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+			.row .bars { grid-column: 2 / span 2; display: grid; grid-template-columns: repeat(var(--nb, 2), minmax(0, 1fr)); gap: 0.7em; }
+			.row.stopped { opacity: 0.55; }
+			.dot { width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--idle); flex: none; }
+			.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.crit { background: var(--crit); }
+			.dot.pending { background: var(--idle); animation: pulse 1.2s ease-in-out infinite; }
+			@keyframes pulse { 50% { opacity: 0.3; } }
+
+			.meter { font-size: 0.72em; color: var(--muted); min-width: 0; }
+			.meter .lbl { display: flex; justify-content: space-between; gap: 0.4em; white-space: nowrap; }
+			.meter .lbl b { color: var(--text); font-weight: 600; }
+			.meter .track { height: 0.42em; border-radius: 0.21em; background: var(--faint); overflow: hidden; margin-top: 0.12em; }
+			.meter .fill { height: 100%; border-radius: inherit; background: var(--ok); }
+			.meter .fill.warn { background: var(--warn); } .meter .fill.crit { background: var(--crit); }
+
+			.chip { display: inline-block; font-size: 0.85em; border-radius: 0.35em; padding: 0 0.35em; margin-left: 0.3em; background: var(--faint); color: var(--muted); }
+			.chip.crit { color: var(--crit); background: color-mix(in srgb, var(--crit) 16%, transparent); }
+			.chip.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+			.chip.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+
+			.att { display: flex; align-items: baseline; gap: 0.5em; font-size: 0.85em; padding: 0.25em 0.5em; border-radius: 0.4em; flex: none; min-width: 0; }
+			.att.critical { background: color-mix(in srgb, var(--crit) 14%, transparent); }
+			.att.warning { background: color-mix(in srgb, var(--warn) 11%, transparent); }
+			.att .dot { align-self: center; }
+			.att .txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+			.stat { display: flex; gap: calc(var(--u) * 0.9); flex: none; flex-wrap: wrap; }
+			.stat div { font-size: 0.75em; color: var(--muted); }
+			.stat b { display: block; font-size: 1.5em; color: var(--text); font-weight: 700; line-height: 1.1; }
+
+			#notice {
+				flex: 1; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+				color: var(--muted); gap: 0.4em; padding: 0 1em;
+			}
+			#notice b { color: var(--text); font-size: 1.05em; }
+			#notice code { font-family: Consolas, monospace; color: var(--accent); }
+			#app.notice #notice { display: flex; }
+			#app.notice #body, #app.notice .tabs { display: none; }
+			#app.stale #body { opacity: 0.55; }
+			.banner { flex: none; font-size: 0.75em; color: var(--crit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+			.banner:empty { display: none; }
+		</style>
+
+		<div id="app" class="notice">
+			<div class="header">
+				<span class="title" id="title">Proxmox</span>
+				<span class="sub" id="sub"></span>
+				<span class="right"><span id="pills"></span><span class="offline" id="offline"></span><span class="clock" id="clock"></span></span>
+			</div>
+			<div class="tabs" id="tabs"></div>
+			<div class="banner" id="banner"></div>
+			<div id="body"></div>
+			<div id="notice"><b>Connecting…</b></div>
+		</div>
+
+		<script>
+		"use strict";
+
+		const PORT = 47610;
+		// Served by the daemon itself (browser / iFrame) -> same origin; inside iCUE -> loopback.
+		const BASE = /^https?:$/.test(location.protocol) && location.port ? location.origin : "http://127.0.0.1:" + PORT;
+
+		// ---- settings: iCUE globals when present, URL parameters in a plain browser ----
+		const params = new URLSearchParams(location.search);
+		// iCUE declares each x-icue-property as a global variable, readable only by name.
+		const ICUE_SETTINGS = {
+			view: () => typeof view !== "undefined" ? view : undefined,
+			connection: () => typeof connection !== "undefined" ? connection : undefined,
+			guestFilter: () => typeof guestFilter !== "undefined" ? guestFilter : undefined,
+			clock: () => typeof clock !== "undefined" ? clock : undefined,
+			textSize: () => typeof textSize !== "undefined" ? textSize : undefined,
+			textColor: () => typeof textColor !== "undefined" ? textColor : undefined,
+			accentColor: () => typeof accentColor !== "undefined" ? accentColor : undefined,
+			backgroundColor: () => typeof backgroundColor !== "undefined" ? backgroundColor : undefined,
+			transparency: () => typeof transparency !== "undefined" ? transparency : undefined
+		};
+		function setting(name, fallback) {
+			const v = ICUE_SETTINGS[name] ? ICUE_SETTINGS[name]() : undefined;
+			if (v !== undefined && v !== null && !(v === "" && name !== "connection")) return v;
+			if (params.has(name)) return params.get(name);
+			return v === "" ? "" : fallback;
+		}
+		const TEXT_SCALES = { xs: 0.85, small: 1.0, medium: 1.2, large: 1.45 };
+		function applyStyles() {
+			const root = document.documentElement.style;
+			root.setProperty("--scale", TEXT_SCALES[setting("textSize", "small")] || 1);
+			root.setProperty("--text", setting("textColor", "#E6E8EB"));
+			root.setProperty("--accent", setting("accentColor", "#E57000"));
+			const alpha = Math.max(0, Math.min(100, Number(setting("transparency", 92))));
+			root.setProperty("--bg", `color-mix(in srgb, ${setting("backgroundColor", "#101318")} ${alpha}%, transparent)`);
+		}
+
+		// ---- data: server-sent events, falling back to polling ----
+		let data = null;
+		let clockOffset = 0;
+		let lastOk = 0;
+		function receive(json) {
+			try {
+				data = JSON.parse(json);
+				clockOffset = (data.now_ms || Date.now()) - Date.now();
+				lastOk = Date.now();
+				render();
+			} catch (e) { console.error("bad snapshot", e); }
+		}
+		let es = null, pollTimer = null, sseRetryTimer = null, sseStalled = false, streamOpenedAt = 0;
+		const STREAM_STALL_MS = 5000;
+		function startStream() {
+			if (typeof EventSource === "undefined") return startPolling();
+			try { es = new EventSource(BASE + "/stream"); streamOpenedAt = Date.now(); } catch (e) { return startPolling(); }
+			es.onmessage = (ev) => receive(ev.data);
+			es.addEventListener("tick", () => { lastOk = Date.now(); });
+			es.onerror = () => { if (es) es.close(); es = null; startPolling(); };
+		}
+		function startPolling() {
+			if (pollTimer) return;
+			const poll = () => {
+				fetch(BASE + "/status", { cache: "no-store" })
+					.then((r) => r.text())
+					.then((t) => {
+						receive(t);
+						if (!sseRetryTimer && !sseStalled && params.get("transport") !== "poll") {
+							sseRetryTimer = setTimeout(() => { sseRetryTimer = null; clearInterval(pollTimer); pollTimer = null; startStream(); }, 10000);
+						}
+					})
+					.catch(() => render());
+			};
+			poll();
+			pollTimer = setInterval(poll, 3000);
+		}
+		function checkStream() {
+			if (es && Date.now() - Math.max(lastOk, streamOpenedAt) > STREAM_STALL_MS) {
+				es.close(); es = null; sseStalled = true; startPolling();
+			}
+		}
+
+		// ---- formatting ----
+		function esc(s) {
+			return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+		}
+		function bytes(n) {
+			if (n == null) return "–";
+			const u = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+			let i = 0; let v = n;
+			while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+			return (v >= 100 || i === 0 ? v.toFixed(0) : v.toFixed(1)) + " " + u[i];
+		}
+		function dur(sec) {
+			if (sec == null) return "–";
+			sec = Math.max(0, Math.floor(sec));
+			if (sec < 60) return sec + "s";
+			const m = Math.floor(sec / 60); if (m < 60) return m + "m";
+			const h = Math.floor(m / 60); if (h < 24) return h + "h " + (m % 60) + "m";
+			const d = Math.floor(h / 24); return d + "d " + (h % 24) + "h";
+		}
+		function ago(ms) { return ms == null ? "never" : dur((now() - ms) / 1000); }
+		function now() { return Date.now() + clockOffset; }
+		function lvl(pct) { return pct >= 90 ? "crit" : pct >= 75 ? "warn" : ""; }
+		function meter(label, used, total, text) {
+			const pct = total > 0 && used != null ? Math.min(100, used * 100 / total) : null;
+			return `<div class="meter"><div class="lbl"><span>${esc(label)}</span><b>${pct == null ? "–" : (text || Math.round(pct) + "%")}</b></div>` +
+				`<div class="track"><div class="fill ${pct == null ? "" : lvl(pct)}" style="width:${pct || 0}%"></div></div></div>`;
+		}
+		function pctMeter(label, frac, sub) {
+			return meter(label, frac == null ? null : frac, 1, frac == null ? null : Math.round(frac * 100) + "%" + (sub ? " · " + sub : ""));
+		}
+		const GUEST_ICON = { qemu: "VM", lxc: "CT" };
+		const KIND_LABEL = { pve: "VE", pbs: "Backup Server", pdm: "Datacenter Manager" };
+
+		// ---- what is shown ----
+		const PAGES = [
+			{ key: "overview", label: "Overview" },
+			{ key: "nodes", label: "Nodes" },
+			{ key: "guests", label: "Guests" },
+			{ key: "storage", label: "Storage" },
+			{ key: "backups", label: "Backups" },
+			{ key: "remotes", label: "Remotes" }
+		];
+		let currentTab = "overview";
+		let lastTouch = 0;
+		const offsets = {};   // list id -> first row shown (tap pages through)
+
+		function filtered() {
+			const want = String(setting("connection", "") || "").trim().toLowerCase();
+			const pick = (arr) => !want ? (arr || []) : (arr || []).filter((x) => String(x.conn || x.name).toLowerCase() === want);
+			const d = data;
+			const gf = setting("guestFilter", "all");
+			const guests = pick(d.guests).filter((g) =>
+				gf === "running" ? g.status === "running" : gf === "stopped" ? g.status !== "running" : gf === "qemu" || gf === "lxc" ? g.type === gf : true);
+			return {
+				want,
+				connections: !want ? d.connections : d.connections.filter((c) => c.name.toLowerCase() === want),
+				nodes: pick(d.nodes), guests, allGuests: pick(d.guests), storage: pick(d.storage), backups: pick(d.backups),
+				unprotected: pick(d.unprotected), tasks: pick(d.tasks), remotes: pick(d.remotes), attention: pick(d.attention)
+			};
+		}
+
+		// ---- sizing ----
+		function geometry() {
+			const w = window.innerWidth, h = window.innerHeight;
+			const u = parseFloat(getComputedStyle(document.body).fontSize) || 14;
+			return { w, h, u, wide: w / h > 1.8 && w > u * 40, tall: h > w * 1.2, big: w > u * 60 };
+		}
+
+		// A list that shows the rows that fit and pages through the rest on a tap.
+		function listBlock(id, title, rows, opts) {
+			opts = opts || {};
+			if ((offsets[id] || 0) >= rows.length) offsets[id] = 0;
+			const off = offsets[id] || 0;
+			return `<div class="col${opts.narrow ? " narrow" : ""}${opts.fit ? " fit" : ""}" data-list="${id}">` +
+				(title ? `<div class="sec"><span>${title}</span><span class="more" data-more="${id}"></span></div>` : "") +
+				(opts.head || "") +
+				`<div class="list${opts.cards ? " cards" : ""}" id="list-${id}" data-total="${rows.length}" style="${opts.cols ? "--cols:" + opts.cols : ""}">` +
+				(rows.length ? rows.slice(off).join("") : `<div class="empty">${opts.empty || "Nothing here"}</div>`) +
+				`</div></div>`;
+		}
+		// After layout: hide rows that do not fit fully, and say which part is shown.
+		function fitLists() {
+			for (const list of document.querySelectorAll(".list[data-total]")) {
+				const id = list.id.slice(5);
+				const total = Number(list.dataset.total);
+				const kids = Array.from(list.children);
+				kids.forEach((k) => (k.style.display = ""));
+				const bottom = list.getBoundingClientRect().bottom + 0.5;
+				let shown = 0;
+				for (const k of kids) {
+					if (k.getBoundingClientRect().bottom > bottom) k.style.display = "none"; else shown++;
+				}
+				const off = offsets[id] || 0;
+				list.dataset.shown = shown;
+				const more = document.querySelector(`[data-more="${id}"]`);
+				if (more) more.textContent = total > shown && total > 0 ? `${off + 1}–${off + shown} of ${total}` + (off + shown < total ? " ›" : "") : "";
+			}
+		}
+
+		// ---- rows ----
+		function connRow(c) {
+			const dot = c.status === "ok" ? (c.quorate ? "ok" : "crit") : c.status === "error" ? "crit" : "pending";
+			const head = `<span class="dot ${dot}"></span><span class="name">${esc(c.name)}<small>${esc(c.host)}</small></span>`;
+			let meta = c.kind === "pdm" ? `${c.nodes_up}/${c.nodes_total} nodes · ${c.guests_running}/${c.guests_total} guests`
+				: c.kind === "pbs" ? "Backup Server" : `${c.nodes_up}/${c.nodes_total} nodes · ${c.guests_running}/${c.guests_total} running`;
+			if (c.status === "pending") meta = "connecting…";
+			let line = "";
+			if (c.status === "error") line = `<div class="line" style="color:var(--crit)">Not answering${c.last_ok_ms ? ", figures " + ago(c.last_ok_ms) + " old" : ""}: ${esc(c.error)}</div>`;
+			else if (!c.quorate) line = `<div class="line" style="color:var(--crit)">No quorum</div>`;
+			const bars = c.cpu != null || c.mem_total ? `<div class="bars">${pctMeter("CPU", c.cpu)}${meter("RAM", c.mem_used, c.mem_total)}</div>` : "";
+			return `<div class="row">${head}<span class="meta">${esc(meta)}</span>${line}${bars}</div>`;
+		}
+		function attRow(a) {
+			return `<div class="att ${a.severity}"><span class="dot ${a.severity === "critical" ? "crit" : "warn"}"></span><span class="txt">${esc(a.text)}</span></div>`;
+		}
+		function nodeRow(n, g) {
+			const dot = n.online ? "ok" : "crit";
+			const meta = n.online ? `up ${dur(n.uptime)}` : "offline";
+			const info = [n.maxcpu ? n.maxcpu + " cores" : "", n.load ? "load " + n.load.map((x) => x.toFixed(2)).join(" ") : "", n.version ? "v" + n.version : ""].filter(Boolean).join(" · ");
+			const bars = n.online ? `<div class="bars" style="--nb:3">${pctMeter("CPU", n.cpu)}${meter("RAM", n.mem, n.maxmem)}${meter("Disk", n.disk, n.maxdisk)}</div>` : "";
+			return `<div class="row${n.online ? "" : " stopped"}"><span class="dot ${dot}"></span><span class="name">${esc(n.name)}${data.connections.length > 1 ? `<small>${esc(n.conn)}</small>` : ""}</span><span class="meta">${meta}</span>` +
+				(info && !g.tall ? `<div class="line">${esc(info)}</div>` : "") + bars + `</div>`;
+		}
+		function guestRow(gst, g) {
+			const running = gst.status === "running";
+			const dot = gst.hastate === "error" ? "crit" : gst.lock ? "warn" : running ? "ok" : "";
+			const chips = [
+				gst.lock ? `<span class="chip warn">🔒 ${esc(gst.lock)}</span>` : "",
+				gst.hastate ? `<span class="chip ${gst.hastate === "error" ? "crit" : ""}">HA ${esc(gst.hastate)}</span>` : "",
+				...(gst.tags || []).slice(0, 3).map((t) => `<span class="chip">${esc(t)}</span>`)
+			].join("");
+			const meta = running ? `${GUEST_ICON[gst.type] || ""} · ${esc(gst.node)} · ${dur(gst.uptime)}` : `${GUEST_ICON[gst.type] || ""} · ${esc(gst.node)} · ${esc(gst.status)}`;
+			const bars = running ? `<div class="bars">${pctMeter("CPU", gst.cpu, gst.maxcpu ? gst.maxcpu + " vCPU" : "")}${meter("RAM", gst.mem, gst.maxmem, gst.maxmem ? bytes(gst.mem) + " / " + bytes(gst.maxmem) : null)}</div>` : "";
+			return `<div class="row${running ? "" : " stopped"}"><span class="dot ${dot}"></span><span class="name">${gst.vmid} ${esc(gst.name)}${chips}</span><span class="meta">${meta}</span>${bars}</div>`;
+		}
+		function jobChip(label, j) {
+			if (!j) return "";
+			const cls = j.state === "error" ? "crit" : j.state === "warning" ? "warn" : j.state === "ok" ? "ok" : "";
+			return `<span class="chip ${cls}">${label} ${j.state === "ok" ? ago(j.last_ms) + " ago" : esc(j.state)}</span>`;
+		}
+		function storageRow(s) {
+			const pct = s.total ? s.used * 100 / s.total : null;
+			const dot = s.error ? "crit" : s.status !== "available" ? "warn" : pct == null ? "" : lvl(pct) || "ok";
+			const full = s.full_at_ms ? ` · full in ${dur((s.full_at_ms - now()) / 1000).split(" ")[0]}` : "";
+			const where = s.node ? `<small>${esc(s.node)}</small>` : data.connections.length > 1 ? `<small>${esc(s.conn)}</small>` : "";
+			const meta = s.source === "pbs" ? "datastore" : esc(s.type) + (s.shared ? " · shared" : "");
+			const chips = jobChip("GC", s.gc) + jobChip("verify", s.verify);
+			const bar = s.error ? `<div class="line" style="color:var(--crit)">${esc(s.error)}</div>`
+				: s.total ? `<div class="bars" style="--nb:1">${meter(bytes(s.used) + " of " + bytes(s.total) + full, s.used, s.total)}</div>`
+				: `<div class="line">${esc(s.status)}</div>`;
+			return `<div class="row"><span class="dot ${dot}"></span><span class="name">${esc(s.name)}${where}${chips}</span><span class="meta">${meta}</span>${bar}</div>`;
+		}
+		function backupRow(b) {
+			const age = b.last_ms == null ? null : (now() - b.last_ms) / 86400000;
+			const cls = age == null ? "crit" : age > 7 ? "crit" : age > 1.5 ? "warn" : "ok";
+			const who = `${b.type}/${esc(b.id)}${b.name ? " " + esc(b.name) : ""}`;
+			const chip = b.verified ? `<span class="chip ${b.verified === "ok" ? "ok" : "crit"}">verified ${esc(b.verified)}</span>` : "";
+			return `<div class="row"><span class="dot ${cls}"></span><span class="name">${who}${chip}<small>${esc(b.store)}</small></span>` +
+				`<span class="meta" style="color:var(--${cls === "ok" ? "text" : cls})">${b.last_ms ? ago(b.last_ms) + " ago" : "never"} · ${b.count}×</span></div>`;
+		}
+		function taskRow(t) {
+			const cls = t.state === "error" ? "crit" : t.state === "warning" ? "warn" : t.state === "running" ? "pending" : "ok";
+			const what = t.type + (t.id ? " " + t.id : "");
+			const when = t.state === "running" ? "running " + dur((now() - t.start_ms) / 1000) : ago(t.end_ms || t.start_ms) + " ago";
+			const err = t.state === "error" || t.state === "warning" ? `<div class="line" style="color:var(--${cls})">${esc(t.status)}</div>` : "";
+			return `<div class="row"><span class="dot ${cls}"></span><span class="name">${esc(what)}<small>${esc(t.node)}</small></span><span class="meta">${when}</span>${err}</div>`;
+		}
+		function remoteRow(r) {
+			const dot = !r.reachable ? "crit" : r.nodes_up < r.nodes_total ? "warn" : "ok";
+			const meta = r.reachable ? `${r.nodes_up}/${r.nodes_total} nodes · ${r.guests_running}/${r.guests_total} guests` : "not answering";
+			const line = r.error ? `<div class="line" style="color:var(--crit)">${esc(r.error)}</div>` : "";
+			return `<div class="row"><span class="dot ${dot}"></span><span class="name">${esc(r.name)}<small>${esc((r.type || "").toUpperCase())}</small></span><span class="meta">${meta}</span>${line}</div>`;
+		}
+		function unprotectedRow(gst) {
+			return `<div class="row"><span class="dot crit"></span><span class="name">${gst.vmid} ${esc(gst.name)}</span><span class="meta">${GUEST_ICON[gst.type] || ""} · no backup</span></div>`;
+		}
+		function attentionBlock(f, opts) {
+			const rows = f.attention.map(attRow);
+			if (!rows.length) {
+				return `<div class="col${opts && opts.narrow ? " narrow" : ""}"><div class="sec"><span>Attention</span></div><div class="allgood"><span class="dot ok"></span>All good</div></div>`;
+			}
+			return listBlock("attention", "Attention", rows, opts);
+		}
+
+		// ---- pages ----
+		function pageOverview(f, g) {
+			const conns = f.connections.map(connRow);
+			const cols = [listBlock("conns", "Connections", conns, { fit: g.tall }), attentionBlock(f)];
+			if (g.wide && g.big) {
+				const busiest = f.allGuests.filter((x) => x.status === "running").sort((a, b) => (b.cpu || 0) - (a.cpu || 0)).slice(0, 8);
+				const side = [
+					listBlock("ov-storage", "Fullest storage", f.storage.filter((s) => s.total).slice(0, 8).map(storageRow), { fit: true }),
+					listBlock("ov-guests", "Busiest guests", busiest.map((x) => guestRow(x, g)))
+				];
+				return cols.join("") + `<div class="col">${side.join("")}</div>`;
+			}
+			if (g.tall) return `<div class="col">${cols.join("")}</div>`;
+			return cols.join("");
+		}
+		function pageNodes(f, g) {
+			const nodes = listBlock("nodes", "Nodes", f.nodes.map((n) => nodeRow(n, g)), { empty: "No nodes" });
+			if (g.wide) return nodes + listBlock("tasks", "Recent tasks", f.tasks.map(taskRow), { narrow: true, empty: "No recent tasks" });
+			return nodes;
+		}
+		function pageGuests(f, g) {
+			const all = f.allGuests;
+			const run = all.filter((x) => x.status === "running");
+			const head = `<div class="stat"><div><b>${run.length}/${all.length}</b>running</div><div><b>${all.filter((x) => x.type === "qemu").length}</b>VMs</div>` +
+				`<div><b>${all.filter((x) => x.type === "lxc").length}</b>containers</div><div><b>${all.filter((x) => x.lock).length}</b>locked</div></div>`;
+			const rows = f.guests.map((x) => guestRow(x, g));
+			const gf = setting("guestFilter", "all");
+			const title = "Guests" + (gf !== "all" ? " · " + { running: "running", stopped: "stopped", qemu: "VMs", lxc: "containers" }[gf] : "");
+			if (g.wide) {
+				const busiest = run.slice().sort((a, b) => (b.cpu || 0) - (a.cpu || 0)).slice(0, 10);
+				return listBlock("guests", title, rows, { head, empty: "No guests", cards: g.big, cols: 2 }) +
+					listBlock("busiest", "Busiest", busiest.map((x) => guestRow(x, g)), { narrow: true });
+			}
+			return listBlock("guests", title, rows, { head: g.h > g.u * 14 ? head : "", empty: "No guests" });
+		}
+		function pageStorage(f, g) {
+			const pve = f.storage.filter((s) => s.source === "pve").map(storageRow);
+			const pbs = f.storage.filter((s) => s.source === "pbs").map(storageRow);
+			if (g.wide && pve.length && pbs.length) {
+				return listBlock("pve-storage", "Proxmox VE storage", pve) + listBlock("pbs-storage", "Backup Server datastores", pbs);
+			}
+			return listBlock("storage", "Storage", f.storage.map(storageRow), { empty: "No storage" });
+		}
+		function pageBackups(f, g) {
+			const groups = listBlock("backups", "Backup groups, oldest first", f.backups.map(backupRow), { empty: "No backup groups seen yet" });
+			const unprot = listBlock("unprotected", "No backup", f.unprotected.map(unprotectedRow), { empty: "Every guest has a backup", fit: g.wide });
+			const pbsConns = new Set(f.connections.filter((c) => c.kind === "pbs").map((c) => c.name));
+			const tasks = listBlock("pbs-tasks", "Backup Server tasks", f.tasks.filter((t) => pbsConns.has(t.conn)).map(taskRow), { empty: "No recent tasks" });
+			if (g.wide) return groups + `<div class="col">${unprot}${g.big ? tasks : ""}</div>`;
+			if (g.tall) return `<div class="col">${groups}${unprot}</div>`;
+			return groups + unprot;
+		}
+		function pageRemotes(f) {
+			const pdm = f.connections.filter((c) => c.kind === "pdm");
+			if (!pdm.length) return `<div class="col"><div class="empty">No Datacenter Manager configured</div></div>`;
+			return listBlock("remotes", "Remotes", f.remotes.map(remoteRow), { empty: "No remotes" });
+		}
+		const RENDER = { overview: pageOverview, nodes: pageNodes, guests: pageGuests, storage: pageStorage, backups: pageBackups, remotes: pageRemotes };
+
+		// ---- render ----
+		const app = document.getElementById("app");
+		const $ = (id) => document.getElementById(id);
+		let lastHtml = "", lastFitKey = "", lastTabsHtml = "";
+
+		function setNotice(html) {
+			app.classList.add("notice");
+			$("notice").innerHTML = html;
+			$("body").innerHTML = ""; lastHtml = "";
+		}
+
+		function renderClock() {
+			const mode = String(setting("clock", "24"));
+			if (mode === "off") { $("clock").textContent = ""; return; }
+			const d = new Date();
+			let h = d.getHours(); const m = String(d.getMinutes()).padStart(2, "0");
+			if (mode === "12") { const ap = h < 12 ? "AM" : "PM"; h = h % 12 || 12; $("clock").textContent = `${h}:${m} ${ap}`; }
+			else $("clock").textContent = `${String(h).padStart(2, "0")}:${m}`;
+		}
+
+		function render() {
+			checkStream();
+			renderClock();
+			const offline = Date.now() - lastOk > 8000;
+			$("offline").textContent = offline && data ? "pvestatus offline" : "";
+			app.classList.toggle("stale", offline && !!data);
+			if (!data) {
+				setNotice(offline && lastOk === 0 && performance.now() > 4000
+					? `<b>pvestatus is not running</b><span>Start it on this PC with <code>pvestatus start</code>, or set it up with <code>pvestatus setup</code>.</span><span>The widget reads 127.0.0.1:${PORT}.</span>`
+					: "<b>Connecting…</b>");
+				return;
+			}
+			if (!data.connections.length) {
+				setNotice(`<b>No Proxmox servers configured</b><span>Run <code>pvestatus init</code>, add your servers and API tokens, then <code>pvestatus setup</code>.</span>`);
+				return;
+			}
+			const f = filtered();
+			if (f.want && !f.connections.length) {
+				setNotice(`<b>No connection named “${esc(setting("connection", ""))}”</b><span>Known: ${data.connections.map((c) => esc(c.name)).join(", ")}</span>`);
+				return;
+			}
+			app.classList.remove("notice");
+
+			const forced = setting("view", "overview");
+			const fixedPage = forced !== "overview" ? forced : null;
+			if (!fixedPage && currentTab !== "overview" && Date.now() - lastTouch > 120000) currentTab = "overview";
+			const page = fixedPage || currentTab;
+			const g = geometry();
+
+			// Header: what is shown, and the attention count.
+			const one = f.connections.length === 1 ? f.connections[0] : null;
+			$("title").textContent = one ? one.name : "Proxmox";
+			$("sub").textContent = one ? [one.cluster ? "cluster " + one.cluster : one.host, one.version ? "v" + one.version : ""].filter(Boolean).join(" · ")
+				: `${f.connections.filter((c) => c.status === "ok").length}/${f.connections.length} connected`;
+			const crit = f.attention.filter((a) => a.severity === "critical").length;
+			const warn = f.attention.length - crit;
+			$("pills").innerHTML = (crit ? `<span class="pill crit">${crit}</span> ` : "") + (warn ? `<span class="pill warn">${warn}</span>` : "") + (!crit && !warn ? `<span class="pill ok">OK</span>` : "");
+
+			// Tabs, with a dot where something needs you.
+			const hasPdm = f.connections.some((c) => c.kind === "pdm");
+			const pages = PAGES.filter((p) => p.key !== "remotes" || hasPdm);
+			const showTabs = !fixedPage && g.h > g.u * 9;
+			const sev = {};
+			for (const a of f.attention) if (!sev[a.page] || a.severity === "critical") sev[a.page] = a.severity;
+			$("tabs").style.display = showTabs ? "" : "none";
+			// Only touch the DOM when something changed: replacing the element under a finger
+			// mid-tap swallows the tap.
+			const tabsHtml = showTabs ? pages.map((p) =>
+				`<div class="tab${p.key === page ? " on" : ""}" data-tab="${p.key}">${p.label}${sev[p.key] && p.key !== "overview" ? `<span class="dot ${sev[p.key] === "critical" ? "" : "warn"}"></span>` : ""}</div>`).join("") : "";
+			if (tabsHtml !== lastTabsHtml) { $("tabs").innerHTML = tabsHtml; lastTabsHtml = tabsHtml; }
+
+			// Outside the overview, say which connection is not answering.
+			const failing = f.connections.filter((c) => c.status === "error");
+			$("banner").textContent = page !== "overview" && failing.length
+				? failing.map((c) => `${c.name} not answering` + (c.last_ok_ms ? ` (figures ${ago(c.last_ok_ms)} old)` : "")).join(" · ") : "";
+
+			$("body").style.flexDirection = g.tall ? "column" : "row";
+			const html = (RENDER[page] || pageOverview)(f, g);
+			if (html !== lastHtml) { $("body").innerHTML = html; lastHtml = html; lastFitKey = ""; }
+			const fitKey = html + g.w + "x" + g.h;
+			if (fitKey !== lastFitKey) { fitLists(); lastFitKey = fitKey; }
+		}
+
+		// ---- touch: a tab turns the page, a list shows its next rows ----
+		// Act on the press (pointerdown), not on click: a click needs press and release on the
+		// same element, and on the Edge's touchscreen a tap that spans a re-render never becomes
+		// one. touchstart / mousedown cover hosts without pointer events; a short guard keeps
+		// one tap from being handled twice.
+		let lastPress = 0;
+		function onPress(ev) {
+			const t = Date.now();
+			if (t - lastPress < 350) return;
+			lastPress = t;
+			lastTouch = t;
+			const target = ev.target && ev.target.closest ? ev.target : ev.target && ev.target.parentElement;
+			if (!target) return;
+			const tab = target.closest("[data-tab]");
+			if (tab) { currentTab = tab.dataset.tab; render(); return; }
+			const block = target.closest("[data-list]");
+			if (block) {
+				const id = block.dataset.list;
+				const list = $("list-" + id);
+				if (!list) return;
+				const total = Number(list.dataset.total), shown = Number(list.dataset.shown || 0);
+				const off = offsets[id] || 0;
+				offsets[id] = off + shown < total && shown > 0 ? off + shown : 0;
+				lastHtml = ""; render();
+			}
+		}
+		if (window.PointerEvent) document.addEventListener("pointerdown", onPress);
+		else { document.addEventListener("touchstart", onPress, { passive: true }); document.addEventListener("mousedown", onPress); }
+
+		// ---- iCUE lifecycle ----
+		function onIcueDataUpdated() { applyStyles(); lastHtml = ""; lastTabsHtml = ""; render(); }
+		const handlers = { onDataUpdated: onIcueDataUpdated, onICUEInitialized: onIcueDataUpdated };
+		// iCUE declares icueEvents as a global variable; in a plain browser it is undeclared.
+		try { icueEvents = handlers; } catch (e) { window.icueEvents = handlers; }
+
+		if (params.get("tab")) { currentTab = params.get("tab"); lastTouch = Date.now() + 1e9; }
+		applyStyles();
+		render();
+		if (params.get("transport") === "poll") startPolling(); else startStream();
+		setInterval(render, 1000);
+		window.addEventListener("resize", () => { lastHtml = ""; lastTabsHtml = ""; render(); });
+		if (typeof iCUE_initialized !== "undefined" && iCUE_initialized) onIcueDataUpdated();
+		</script>
+	</body>
+</html>

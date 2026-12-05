@@ -1,0 +1,17 @@
+{
+  "author": "NSClient",
+  "id": "org.nsclient.proxmox-dashboard",
+  "name": "Proxmox Dashboard",
+  "description": "Your Proxmox homelab at a glance: servers, nodes, guests, storage and backups, with what needs you on top.",
+  "version": "0.1.0",
+  "preview_icon": "icon.svg",
+  "min_framework_version": "1.10.0",
+  "min_app_version": "5.54",
+  "os": [{ "platform": "windows" }],
+  "supported_devices": [{ "type": "dashboard_lcd" }],
+  "interactive": true,
+  "permissions": [
+    { "type": "url", "domain": "127.0.0.1", "port": 47610 },
+    { "type": "url", "domain": "localhost", "port": 47610 }
+  ]
+}

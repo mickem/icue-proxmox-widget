@@ -1,0 +1,4 @@
+/daemon/target/
+/dist/
+*.icuewidget
+node_modules/
