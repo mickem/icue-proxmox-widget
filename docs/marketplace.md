@@ -59,5 +59,17 @@ proxmox, homelab, server, virtualization, backup, monitoring, dashboard, vm, con
 
 ## Images
 
-- Preview icon: `widget/icon.svg` (a 128×56 `x-icue-widget-preview` image is still to be made)
-- Gallery: `docs/large.png`, `docs/small.png`, `docs/nodes.png`, `docs/guests.png`, `docs/storage.png`, `docs/backups.png`, `docs/vertical.png` (made from `pvestatus serve --demo`, so no real host names)
+All 1920×960 PNG (2:1), well under 5 MB, rendered from the real widget running on `pvestatus serve --demo` (made-up host names):
+
+- Thumbnail: `docs/gallery/thumbnail.png`
+- Gallery, in order:
+  1. `docs/gallery/1-overview-xl.png`: extra large slot, overview
+  2. `docs/gallery/2-nodes-large.png`: large slot, Nodes
+  3. `docs/gallery/3-guests-xl.png`: extra large slot, Guests
+  4. `docs/gallery/4-storage-medium.png`: medium slot, Storage
+  5. `docs/gallery/5-backups-large.png`: large slot, Backups
+  6. `docs/gallery/6-several.png`: several widgets, one page each
+  7. `docs/gallery/7-small.png`: small slots, overview tabs and Remotes
+  8. `docs/gallery/8-vertical.png`: the Edge upright
+
+To remake them after a change to the widget: build, then `node docs/gallery/render.mjs` (it starts its own demo server on port 47611; `compose.html` holds the 3D scene).

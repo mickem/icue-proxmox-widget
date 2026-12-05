@@ -40,7 +40,12 @@ pub fn snapshot(_real_now: u64) -> Snapshot {
     backup.pbs = Some(pbs::Live {
         version: Some("4.0.14".into()),
         node: Some(pbs::parse_node_status("backup", "pbs1", &data(fixtures::PBS_NODE_STATUS))),
-        stores: pbs::parse_datastore_usage("backup", &data(fixtures::PBS_DATASTORE_USAGE), NOW),
+        // The unmounted USB datastore of the fixtures is left out: the demo should look like a
+        // homelab with a few things to look at, not a wall of red.
+        stores: pbs::parse_datastore_usage("backup", &data(fixtures::PBS_DATASTORE_USAGE), NOW)
+            .into_iter()
+            .filter(|s| s.error.is_none())
+            .collect(),
         tasks: pbs::parse_tasks("backup", &data(fixtures::PBS_TASKS)),
         warnings: vec![],
     });
@@ -52,7 +57,9 @@ pub fn snapshot(_real_now: u64) -> Snapshot {
     let mut dm = ConnState::new("datacenter", Kind::Pdm, "pdm.lan");
     dm.status = ConnStatus::Ok;
     dm.last_ok_ms = Some(NOW - 2_000);
-    let listed = pdm::parse_remote_list(&data(fixtures::PDM_REMOTES));
+    // Likewise the remote that never answered.
+    let listed: Vec<_> =
+        pdm::parse_remote_list(&data(fixtures::PDM_REMOTES)).into_iter().filter(|(n, _)| n != "new").collect();
     dm.pdm = Some(pdm::Live {
         version: Some("1.0.1".into()),
         remotes: pdm::parse_resources("datacenter", &data(fixtures::PDM_RESOURCES), &listed),

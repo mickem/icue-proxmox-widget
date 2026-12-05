@@ -400,7 +400,7 @@
 				const off = offsets[id] || 0;
 				list.dataset.shown = shown;
 				const more = document.querySelector(`[data-more="${id}"]`);
-				if (more) more.textContent = total > shown && total > 0 ? `${off + 1}–${off + shown} of ${total}` + (off + shown < total ? " ›" : "") : "";
+				if (more) more.textContent = total > shown && shown > 0 ? `${off + 1}–${off + shown} of ${total}` + (off + shown < total ? " ›" : "") : "";
 			}
 		}
 
@@ -496,7 +496,7 @@
 			if (g.wide && g.big) {
 				const busiest = f.allGuests.filter((x) => x.status === "running").sort((a, b) => (b.cpu || 0) - (a.cpu || 0)).slice(0, 8);
 				const side = [
-					listBlock("ov-storage", "Fullest storage", f.storage.filter((s) => s.total).slice(0, 8).map(storageRow), { fit: true }),
+					listBlock("ov-storage", "Fullest storage", f.storage.filter((s) => s.total).slice(0, 8).map(storageRow)),
 					listBlock("ov-guests", "Busiest guests", busiest.map((x) => guestRow(x, g)))
 				];
 				return cols.join("") + `<div class="col">${side.join("")}</div>`;

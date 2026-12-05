@@ -197,7 +197,8 @@ daemon/src/
   server.rs     HTTP: /status, /stream, the widget page
   fixtures.rs   canned API answers (tests and --demo)
 widget/         manifest.json, index.html, icon.svg
-docs/           screenshots
+docs/           screenshots, marketplace text (marketplace.md)
+docs/gallery/   marketplace thumbnail and gallery; render.mjs remakes them
 ```
 
 The Proxmox VE request set and canned answers come from the CheckProxmox module of NSClient++.

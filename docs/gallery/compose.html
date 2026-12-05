@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<!--
+	Marketplace gallery composer: the Xeneon Edge in perspective, with the real widget running
+	in its slots (served by `pvestatus serve --demo`). render.ps1 opens this page once per image
+	at 1920x960 and screenshots it. Query parameters:
+	  layout   xl | large | medium | small | several | vertical
+	  a, b, c  widget query strings for the slots of the layout (tab=..., view=..., ...)
+	  eyebrow, title, accent (the part of the title in the accent colour), sub, chips (|-separated)
+	  port     the demo server's port (default 47611)
+	  scale, x, y  override the device's size and position, for close-ups that crop the device
+-->
+<head>
+<meta charset="UTF-8" />
+<style>
+	* { box-sizing: border-box; margin: 0; padding: 0; }
+	html, body { width: 1920px; height: 960px; overflow: hidden; }
+	body {
+		font-family: "Segoe UI", system-ui, sans-serif; color: #e6e8eb;
+		background:
+			radial-gradient(1200px 520px at 72% 78%, rgba(229, 112, 0, 0.20), transparent 60%),
+			radial-gradient(900px 600px at 12% 0%, rgba(60, 110, 200, 0.22), transparent 60%),
+			linear-gradient(180deg, #0c1016 0%, #07090c 100%);
+		position: relative;
+	}
+	.grid {
+		position: absolute; inset: auto 0 0 0; height: 360px;
+		background:
+			linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px) 0 0 / 80px 80px,
+			linear-gradient(0deg, rgba(255,255,255,0.035) 1px, transparent 1px) 0 0 / 80px 80px;
+		transform: perspective(600px) rotateX(62deg); transform-origin: 50% 100%;
+		mask-image: linear-gradient(180deg, transparent, #000 70%);
+	}
+	.text { position: absolute; left: 110px; top: 78px; width: 1100px; }
+	.text.side { width: 760px; top: 250px; }
+	.eyebrow { color: #e57000; font-size: 26px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; margin-bottom: 10px; }
+	h1 { font-size: 84px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.02; }
+	h1 em { font-style: normal; color: #e57000; }
+	.sub { margin-top: 16px; font-size: 32px; color: rgba(230, 232, 235, 0.72); line-height: 1.3; }
+	.chips { margin-top: 26px; display: flex; gap: 12px; flex-wrap: wrap; }
+	.chips span { font-size: 22px; font-weight: 600; padding: 6px 16px; border-radius: 999px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); }
+
+	.stage { position: absolute; perspective: 2600px; }
+	.device {
+		position: absolute; left: 0; top: 0; transform-origin: 0 0;
+		background: linear-gradient(160deg, #2a2e35, #15181d 40%, #0e1013);
+		border-radius: 34px; padding: 26px;
+		box-shadow: 0 0 0 2px #3a3f47 inset, 0 60px 120px rgba(0,0,0,0.65), 0 0 120px rgba(229,112,0,0.10);
+	}
+	.screen { position: relative; background: #050608; border-radius: 10px; overflow: hidden; }
+	.screen::after {
+		content: ""; position: absolute; inset: 0; pointer-events: none;
+		background: linear-gradient(115deg, rgba(255,255,255,0.07) 0%, rgba(255,255,255,0.0) 35%, rgba(255,255,255,0.0) 70%, rgba(255,255,255,0.04) 100%);
+	}
+	.slot { position: absolute; border: 0; border-radius: 14px; background: transparent; }
+	.slot.empty { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.05); }
+	.glow { position: absolute; height: 60px; border-radius: 50%; background: rgba(229,112,0,0.35); filter: blur(60px); }
+</style>
+</head>
+<body>
+<div class="grid"></div>
+<div class="text" id="text"></div>
+<div class="glow" id="glow"></div>
+<div class="stage" id="stage"><div class="device" id="device"><div class="screen" id="screen"></div></div></div>
+<script>
+	const q = new URLSearchParams(location.search);
+	const port = q.get("port") || "47611";
+	const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+	// Slot geometry of the Edge (2560x720 across, 720x2560 upright): 12 px margin, 8 px gaps.
+	const C = [12, 860, 1708], R = [12, 364];
+	const LAYOUTS = {
+		xl: { w: 2560, h: 720, slots: [["a", 12, 12, 2536, 696]] },
+		large: { w: 2560, h: 720, slots: [["a", 12, 12, 1688, 696], [null, C[2], R[0], 840, 344], [null, C[2], R[1], 840, 344]] },
+		medium: { w: 2560, h: 720, slots: [["a", 12, 12, 840, 696], [null, C[1], 12, 1688, 696]] },
+		small: { w: 2560, h: 720, slots: [["a", 12, R[0], 840, 344], ["b", 12, R[1], 840, 344], [null, C[1], 12, 1688, 696]] },
+		several: { w: 2560, h: 720, slots: [["a", 12, 12, 1688, 696], ["b", C[2], R[0], 840, 344], ["c", C[2], R[1], 840, 344]] },
+		vertical: { w: 720, h: 2560, slots: [["a", 12, 12, 696, 1688], ["b", 12, 1708, 344, 840], ["c", 364, 1708, 344, 840]] }
+	};
+	const name = q.get("layout") || "xl";
+	const L = LAYOUTS[name];
+	const upright = name === "vertical";
+
+	const screen = document.getElementById("screen");
+	screen.style.width = L.w + "px"; screen.style.height = L.h + "px";
+	for (const [key, x, y, w, h] of L.slots) {
+		const el = document.createElement(key && q.get(key) !== null ? "iframe" : "div");
+		el.className = "slot" + (el.tagName === "DIV" ? " empty" : "");
+		Object.assign(el.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+		if (el.tagName === "IFRAME") el.src = `http://127.0.0.1:${port}/?transport=poll&${q.get(key)}`;
+		screen.appendChild(el);
+	}
+
+	const title = esc(q.get("title")).replace(esc(q.get("accent")), `<em>${esc(q.get("accent"))}</em>`);
+	const chips = (q.get("chips") || "").split("|").filter(Boolean).map((c) => `<span>${esc(c)}</span>`).join("");
+	const text = document.getElementById("text");
+	text.className = "text" + (upright ? " side" : "");
+	text.innerHTML = (q.get("eyebrow") ? `<div class="eyebrow">${esc(q.get("eyebrow"))}</div>` : "") +
+		`<h1>${title}</h1>` + (q.get("sub") ? `<div class="sub">${esc(q.get("sub"))}</div>` : "") + (chips ? `<div class="chips">${chips}</div>` : "");
+
+	// Scale and tilt: across, a wide panel under the text turned towards the viewer;
+	// upright, a tall panel to the right of the text.
+	const device = document.getElementById("device");
+	const stage = document.getElementById("stage");
+	const glow = document.getElementById("glow");
+	const dw = L.w + 52, dh = L.h + 52;
+	if (upright) {
+		const s = Number(q.get("scale") || 0.3);
+		Object.assign(stage.style, { left: (q.get("x") || 1330) + "px", top: (q.get("y") || 70) + "px", width: dw * s + "px", height: dh * s + "px" });
+		device.style.transform = `scale(${s}) rotateY(-18deg) rotateX(3deg)`;
+		Object.assign(glow.style, { left: "1220px", top: "870px", width: "560px" });
+	} else {
+		const s = Number(q.get("scale") || 0.6);
+		const top = Number(q.get("y") || (q.get("hero") ? 400 : 385));
+		Object.assign(stage.style, { left: (q.get("x") || 150) + "px", top: top + "px", width: dw * s + "px", height: dh * s + "px" });
+		device.style.transform = `scale(${s}) rotateY(-9deg) rotateX(7deg) rotateZ(-0.8deg)`;
+		device.style.transformOrigin = "0 0";
+		Object.assign(glow.style, { left: "420px", top: top + dh * s - 10 + "px", width: "1200px" });
+	}
+</script>
+</body>
+</html>
