@@ -3,7 +3,7 @@
   "id": "org.nsclient.proxmox-dashboard",
   "name": "Free Proxmox Dashboard",
   "description": "Your Proxmox homelab at a glance: servers, nodes, guests, storage and backups, with what needs you on top.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "preview_icon": "icon.svg",
   "min_framework_version": "1.10.0",
   "min_app_version": "5.54",

@@ -1,6 +1,6 @@
 [package]
 name = "pvestatus"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Polls Proxmox VE, Backup Server and Datacenter Manager and serves the figures to the Xeneon Edge widget"
 default-run = "pvestatus"
