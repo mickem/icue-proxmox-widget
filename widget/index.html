@@ -31,6 +31,14 @@
 		/>
 		<meta
 			name="x-icue-property"
+			content="density"
+			data-label="'Layout'"
+			data-type="combobox"
+			data-values="[{'key':'normal','value':'Normal'},{'key':'compact','value':'Compact (columns)'},{'key':'icons','value':'Icons (dots)'},{'key':'auto','value':'Auto (densest needed)'}]"
+			data-default="'normal'"
+		/>
+		<meta
+			name="x-icue-property"
 			content="clock"
 			data-label="'Clock'"
 			data-type="combobox"
@@ -82,8 +90,8 @@
 		[
 			{
 				"title": "'Content'",
-				"properties": ["view", "connection", "guestFilter", "clock"],
-				"info": "'Needs pvestatus running on this PC (port 47610). Connection: the name of one connection from its configuration, or empty for all. Tap a tab to turn the page, tap a list for its next rows.'"
+				"properties": ["view", "connection", "guestFilter", "density", "clock"],
+				"info": "'Needs pvestatus running on this PC (port 47610). Connection: the name of one connection from its configuration, or empty for all. Layout: Compact puts the lists in columns, Icons shows CPU and RAM as coloured dots, Auto picks the first that fits everything. Tap a tab to turn the page, tap a list for its next rows, tap the title bar to switch layout.'"
 			},
 			{
 				"title": "'Appearance'",
@@ -173,6 +181,24 @@
 			.row .line { grid-column: 2 / span 2; font-size: 0.76em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 			.row .bars { grid-column: 2 / span 2; display: grid; grid-template-columns: repeat(var(--nb, 2), minmax(0, 1fr)); gap: 0.7em; }
 			.row.stopped { opacity: 0.55; }
+
+			/* ---- compact and icon layouts: lists in columns ---- */
+			.list.grid { display: grid; align-content: start; grid-template-columns: repeat(auto-fill, minmax(min(var(--cmin), calc(50% - 0.2em)), 1fr)); }
+			.list.grid.compact { --cmin: 15em; }
+			.list.grid.icons { --cmin: 8.5em; gap: calc(var(--u) * 0.25); }
+			.row .bars.stack { grid-template-columns: minmax(0, 1fr); gap: 0.12em; }
+			.meter.in { display: grid; grid-template-columns: 2.3em minmax(0, 1fr) 2.6em; align-items: center; column-gap: 0.45em; white-space: nowrap; }
+			.meter.in .track { margin-top: 0; }
+			.meter.in b { color: var(--text); font-weight: 600; text-align: right; }
+			.tile { display: flex; align-items: center; gap: 0.4em; min-width: 0; font-size: 0.85em; background: var(--faint); border-radius: 0.4em; padding: 0.28em 0.5em; }
+			.tile .name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+			.tile .name small { color: var(--muted); font-weight: 400; margin-left: 0.3em; }
+			.tile .m { flex: none; display: flex; align-items: center; gap: 0.28em; color: var(--muted); font-size: 0.85em; }
+			.tile.stopped { opacity: 0.55; }
+			.mdot { width: 0.62em; height: 0.62em; border-radius: 50%; background: var(--ok); flex: none; }
+			.mdot.warn { background: var(--warn); } .mdot.crit { background: var(--crit); }
+			.mdot.off { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+			.sec .legend { text-transform: none; letter-spacing: 0; font-weight: 600; opacity: 0.8; }
 			.dot { width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--idle); flex: none; }
 			.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.crit { background: var(--crit); }
 			.dot.pending { background: var(--idle); animation: pulse 1.2s ease-in-out infinite; }
@@ -239,6 +265,7 @@
 			view: () => typeof view !== "undefined" ? view : undefined,
 			connection: () => typeof connection !== "undefined" ? connection : undefined,
 			guestFilter: () => typeof guestFilter !== "undefined" ? guestFilter : undefined,
+			density: () => typeof density !== "undefined" ? density : undefined,
 			clock: () => typeof clock !== "undefined" ? clock : undefined,
 			textSize: () => typeof textSize !== "undefined" ? textSize : undefined,
 			textColor: () => typeof textColor !== "undefined" ? textColor : undefined,
@@ -335,6 +362,18 @@
 		function pctMeter(label, frac, sub) {
 			return meter(label, frac == null ? null : frac, 1, frac == null ? null : Math.round(frac * 100) + "%" + (sub ? " · " + sub : ""));
 		}
+		function frac(used, total) { return total > 0 && used != null ? used / total : null; }
+		// Compact: label, bar and percentage on one line.
+		function miniMeter(label, f) {
+			const pct = f == null ? null : Math.min(100, f * 100);
+			return `<div class="meter in"><span>${esc(label)}</span><div class="track"><div class="fill ${pct == null ? "" : lvl(pct)}" style="width:${pct || 0}%"></div></div><b>${pct == null ? "–" : Math.round(pct) + "%"}</b></div>`;
+		}
+		function miniBars(items) { return `<div class="bars stack">${items.map(([l, f]) => miniMeter(l, f)).join("")}</div>`; }
+		// Icons: one coloured dot per figure.
+		function mdots(fracs) { return fracs.map((f) => `<span class="mdot ${f == null ? "off" : lvl(f * 100) || "ok"}"></span>`).join(""); }
+		function tile(dot, name, right, extra) {
+			return `<div class="tile${extra ? " " + extra : ""}"><span class="dot ${dot}"></span><span class="name">${name}</span>${right ? `<span class="m">${right}</span>` : ""}</div>`;
+		}
 		const GUEST_ICON = { qemu: "VM", lxc: "CT" };
 		const KIND_LABEL = { pve: "VE", pbs: "Backup Server", pdm: "Datacenter Manager" };
 
@@ -349,7 +388,12 @@
 		];
 		let currentTab = "overview";
 		let lastTouch = 0;
-		const offsets = {};   // list id -> first row shown (tap pages through)
+		let offsets = {};   // list id -> first row shown (tap pages through)
+		// Layout of the rows: normal, compact (columns, stacked bars) or icons (tiles with dots).
+		const DENSITIES = ["normal", "compact", "icons"];
+		let dens = "normal";
+		let densOverride = null, densSetting = null;   // a tap on the title bar overrides the setting
+		let autoKey = "", autoDens = "normal";
 
 		function filtered() {
 			const want = String(setting("connection", "") || "").trim().toLowerCase();
@@ -378,10 +422,14 @@
 			opts = opts || {};
 			if ((offsets[id] || 0) >= rows.length) offsets[id] = 0;
 			const off = offsets[id] || 0;
+			// Compact and icons put the rows in as many columns as fit, at least two.
+			const grid = dens !== "normal" && !opts.single;
+			const cls = grid ? " grid " + dens : opts.cards ? " cards" : "";
+			const legend = dens === "icons" && opts.legend ? `<span class="legend">· dots: ${opts.legend}</span>` : "";
 			return `<div class="col${opts.narrow ? " narrow" : ""}${opts.fit ? " fit" : ""}" data-list="${id}">` +
-				(title ? `<div class="sec"><span>${title}</span><span class="more" data-more="${id}"></span></div>` : "") +
+				(title ? `<div class="sec"><span>${title}</span>${legend}<span class="more" data-more="${id}"></span></div>` : "") +
 				(opts.head || "") +
-				`<div class="list${opts.cards ? " cards" : ""}" id="list-${id}" data-total="${rows.length}" style="${opts.cols ? "--cols:" + opts.cols : ""}">` +
+				`<div class="list${cls}" id="list-${id}" data-total="${rows.length}"${opts.single ? " data-single" : ""} style="${opts.cols && !grid ? "--cols:" + opts.cols : ""}">` +
 				(rows.length ? rows.slice(off).join("") : `<div class="empty">${opts.empty || "Nothing here"}</div>`) +
 				`</div></div>`;
 		}
@@ -411,10 +459,13 @@
 			let meta = c.kind === "pdm" ? `${c.nodes_up}/${c.nodes_total} nodes · ${c.guests_running}/${c.guests_total} guests`
 				: c.kind === "pbs" ? "Backup Server" : `${c.nodes_up}/${c.nodes_total} nodes · ${c.guests_running}/${c.guests_total} running`;
 			if (c.status === "pending") meta = "connecting…";
+			const hasBars = c.cpu != null || c.mem_total;
+			if (dens === "icons") return tile(dot, esc(c.name), hasBars ? mdots([c.cpu, frac(c.mem_used, c.mem_total)]) : "");
 			let line = "";
 			if (c.status === "error") line = `<div class="line" style="color:var(--crit)">Not answering${c.last_ok_ms ? ", figures " + ago(c.last_ok_ms) + " old" : ""}: ${esc(c.error)}</div>`;
 			else if (!c.quorate) line = `<div class="line" style="color:var(--crit)">No quorum</div>`;
-			const bars = c.cpu != null || c.mem_total ? `<div class="bars">${pctMeter("CPU", c.cpu)}${meter("RAM", c.mem_used, c.mem_total)}</div>` : "";
+			const bars = !hasBars ? "" : dens === "compact" ? miniBars([["CPU", c.cpu], ["RAM", frac(c.mem_used, c.mem_total)]])
+				: `<div class="bars">${pctMeter("CPU", c.cpu)}${meter("RAM", c.mem_used, c.mem_total)}</div>`;
 			return `<div class="row">${head}<span class="meta">${esc(meta)}</span>${line}${bars}</div>`;
 		}
 		function attRow(a) {
@@ -422,6 +473,13 @@
 		}
 		function nodeRow(n, g) {
 			const dot = n.online ? "ok" : "crit";
+			const where = data.connections.length > 1 ? `<small>${esc(n.conn)}</small>` : "";
+			const figs = [["CPU", n.cpu], ["RAM", frac(n.mem, n.maxmem)], ["Disk", frac(n.disk, n.maxdisk)]];
+			if (dens === "icons") return tile(dot, esc(n.name) + where, n.online ? mdots(figs.map((x) => x[1])) : "offline", n.online ? "" : "stopped");
+			if (dens === "compact") {
+				return `<div class="row${n.online ? "" : " stopped"}"><span class="dot ${dot}"></span><span class="name">${esc(n.name)}${where}</span>` +
+					`<span class="meta">${n.online ? "up " + dur(n.uptime) : "offline"}</span>${n.online ? miniBars(figs) : ""}</div>`;
+			}
 			const meta = n.online ? `up ${dur(n.uptime)}` : "offline";
 			const info = [n.maxcpu ? n.maxcpu + " cores" : "", n.load ? "load " + n.load.map((x) => x.toFixed(2)).join(" ") : "", n.version ? "v" + n.version : ""].filter(Boolean).join(" · ");
 			const bars = n.online ? `<div class="bars" style="--nb:3">${pctMeter("CPU", n.cpu)}${meter("RAM", n.mem, n.maxmem)}${meter("Disk", n.disk, n.maxdisk)}</div>` : "";
@@ -431,6 +489,18 @@
 		function guestRow(gst, g) {
 			const running = gst.status === "running";
 			const dot = gst.hastate === "error" ? "crit" : gst.lock ? "warn" : running ? "ok" : "";
+			const figs = [["CPU", gst.cpu], ["RAM", frac(gst.mem, gst.maxmem)]];
+			if (dens === "icons") return tile(dot, `${gst.vmid} ${esc(gst.name)}`, running ? mdots(figs.map((x) => x[1])) : "", running ? "" : "stopped");
+			if (dens === "compact") {
+				const chipsC = [
+					gst.lock ? `<span class="chip warn">🔒</span>` : "",
+					gst.hastate === "error" ? `<span class="chip crit">HA</span>` : "",
+					...(gst.tags || []).slice(0, 2).map((t) => `<span class="chip">${esc(t)}</span>`)
+				].join("");
+				const metaC = `${GUEST_ICON[gst.type] || ""} · ${running ? dur(gst.uptime) : esc(gst.status)}`;
+				return `<div class="row${running ? "" : " stopped"}"><span class="dot ${dot}"></span><span class="name">${gst.vmid} ${esc(gst.name)}${chipsC}</span>` +
+					`<span class="meta">${metaC}</span>${running ? miniBars(figs) : ""}</div>`;
+			}
 			const chips = [
 				gst.lock ? `<span class="chip warn">🔒 ${esc(gst.lock)}</span>` : "",
 				gst.hastate ? `<span class="chip ${gst.hastate === "error" ? "crit" : ""}">HA ${esc(gst.hastate)}</span>` : "",
@@ -448,6 +518,7 @@
 		function storageRow(s) {
 			const pct = s.total ? s.used * 100 / s.total : null;
 			const dot = s.error ? "crit" : s.status !== "available" ? "warn" : pct == null ? "" : lvl(pct) || "ok";
+			if (dens === "icons") return tile(dot, esc(s.name), s.error ? "error" : pct == null ? esc(s.status) : Math.round(pct) + "%");
 			const full = s.full_at_ms ? ` · full in ${dur((s.full_at_ms - now()) / 1000).split(" ")[0]}` : "";
 			const where = s.node ? `<small>${esc(s.node)}</small>` : data.connections.length > 1 ? `<small>${esc(s.conn)}</small>` : "";
 			const meta = s.source === "pbs" ? "datastore" : esc(s.type) + (s.shared ? " · shared" : "");
@@ -461,6 +532,7 @@
 			const age = b.last_ms == null ? null : (now() - b.last_ms) / 86400000;
 			const cls = age == null ? "crit" : age > 7 ? "crit" : age > 1.5 ? "warn" : "ok";
 			const who = `${b.type}/${esc(b.id)}${b.name ? " " + esc(b.name) : ""}`;
+			if (dens === "icons") return tile(cls, who, b.last_ms ? dur((now() - b.last_ms) / 1000).split(" ")[0] : "never");
 			const chip = b.verified ? `<span class="chip ${b.verified === "ok" ? "ok" : "crit"}">verified ${esc(b.verified)}</span>` : "";
 			return `<div class="row"><span class="dot ${cls}"></span><span class="name">${who}${chip}<small>${esc(b.store)}</small></span>` +
 				`<span class="meta" style="color:var(--${cls === "ok" ? "text" : cls})">${b.last_ms ? ago(b.last_ms) + " ago" : "never"} · ${b.count}×</span></div>`;
@@ -474,11 +546,13 @@
 		}
 		function remoteRow(r) {
 			const dot = !r.reachable ? "crit" : r.nodes_up < r.nodes_total ? "warn" : "ok";
+			if (dens === "icons") return tile(dot, esc(r.name), r.reachable ? `${r.nodes_up}/${r.nodes_total}` : "down");
 			const meta = r.reachable ? `${r.nodes_up}/${r.nodes_total} nodes · ${r.guests_running}/${r.guests_total} guests` : "not answering";
 			const line = r.error ? `<div class="line" style="color:var(--crit)">${esc(r.error)}</div>` : "";
 			return `<div class="row"><span class="dot ${dot}"></span><span class="name">${esc(r.name)}<small>${esc((r.type || "").toUpperCase())}</small></span><span class="meta">${meta}</span>${line}</div>`;
 		}
 		function unprotectedRow(gst) {
+			if (dens === "icons") return tile("crit", `${gst.vmid} ${esc(gst.name)}`, "");
 			return `<div class="row"><span class="dot crit"></span><span class="name">${gst.vmid} ${esc(gst.name)}</span><span class="meta">${GUEST_ICON[gst.type] || ""} · no backup</span></div>`;
 		}
 		function attentionBlock(f, opts) {
@@ -486,18 +560,18 @@
 			if (!rows.length) {
 				return `<div class="col${opts && opts.narrow ? " narrow" : ""}"><div class="sec"><span>Attention</span></div><div class="allgood"><span class="dot ok"></span>All good</div></div>`;
 			}
-			return listBlock("attention", "Attention", rows, opts);
+			return listBlock("attention", "Attention", rows, Object.assign({ single: true }, opts));
 		}
 
 		// ---- pages ----
 		function pageOverview(f, g) {
 			const conns = f.connections.map(connRow);
-			const cols = [listBlock("conns", "Connections", conns, { fit: g.tall }), attentionBlock(f)];
+			const cols = [listBlock("conns", "Connections", conns, { fit: g.tall, legend: "CPU, RAM" }), attentionBlock(f)];
 			if (g.wide && g.big) {
 				const busiest = f.allGuests.filter((x) => x.status === "running").sort((a, b) => (b.cpu || 0) - (a.cpu || 0)).slice(0, 8);
 				const side = [
 					listBlock("ov-storage", "Fullest storage", f.storage.filter((s) => s.total).slice(0, 8).map(storageRow)),
-					listBlock("ov-guests", "Busiest guests", busiest.map((x) => guestRow(x, g)))
+					listBlock("ov-guests", "Busiest guests", busiest.map((x) => guestRow(x, g)), { legend: "CPU, RAM" })
 				];
 				return cols.join("") + `<div class="col">${side.join("")}</div>`;
 			}
@@ -505,8 +579,8 @@
 			return cols.join("");
 		}
 		function pageNodes(f, g) {
-			const nodes = listBlock("nodes", "Nodes", f.nodes.map((n) => nodeRow(n, g)), { empty: "No nodes" });
-			if (g.wide) return nodes + listBlock("tasks", "Recent tasks", f.tasks.map(taskRow), { narrow: true, empty: "No recent tasks" });
+			const nodes = listBlock("nodes", "Nodes", f.nodes.map((n) => nodeRow(n, g)), { empty: "No nodes", legend: "CPU, RAM, disk" });
+			if (g.wide) return nodes + listBlock("tasks", "Recent tasks", f.tasks.map(taskRow), { narrow: true, single: true, empty: "No recent tasks" });
 			return nodes;
 		}
 		function pageGuests(f, g) {
@@ -517,12 +591,13 @@
 			const rows = f.guests.map((x) => guestRow(x, g));
 			const gf = setting("guestFilter", "all");
 			const title = "Guests" + (gf !== "all" ? " · " + { running: "running", stopped: "stopped", qemu: "VMs", lxc: "containers" }[gf] : "");
-			if (g.wide) {
+			if (g.wide && dens === "normal") {
 				const busiest = run.slice().sort((a, b) => (b.cpu || 0) - (a.cpu || 0)).slice(0, 10);
 				return listBlock("guests", title, rows, { head, empty: "No guests", cards: g.big, cols: 2 }) +
 					listBlock("busiest", "Busiest", busiest.map((x) => guestRow(x, g)), { narrow: true });
 			}
-			return listBlock("guests", title, rows, { head: g.h > g.u * 14 ? head : "", empty: "No guests" });
+			// Compact and icons give the whole width to the list, to fit as many guests as possible.
+			return listBlock("guests", title, rows, { head: g.h > g.u * 14 ? head : "", empty: "No guests", legend: "CPU, RAM" });
 		}
 		function pageStorage(f, g) {
 			const pve = f.storage.filter((s) => s.source === "pve").map(storageRow);
@@ -536,7 +611,7 @@
 			const groups = listBlock("backups", "Backup groups, oldest first", f.backups.map(backupRow), { empty: "No backup groups seen yet" });
 			const unprot = listBlock("unprotected", "No backup", f.unprotected.map(unprotectedRow), { empty: "Every guest has a backup", fit: g.wide });
 			const pbsConns = new Set(f.connections.filter((c) => c.kind === "pbs").map((c) => c.name));
-			const tasks = listBlock("pbs-tasks", "Backup Server tasks", f.tasks.filter((t) => pbsConns.has(t.conn)).map(taskRow), { empty: "No recent tasks" });
+			const tasks = listBlock("pbs-tasks", "Backup Server tasks", f.tasks.filter((t) => pbsConns.has(t.conn)).map(taskRow), { single: true, empty: "No recent tasks" });
 			if (g.wide) return groups + `<div class="col">${unprot}${g.big ? tasks : ""}</div>`;
 			if (g.tall) return `<div class="col">${groups}${unprot}</div>`;
 			return groups + unprot;
@@ -625,7 +700,28 @@
 				? failing.map((c) => `${c.name} not answering` + (c.last_ok_ms ? ` (figures ${ago(c.last_ok_ms)} old)` : "")).join(" · ") : "";
 
 			$("body").style.flexDirection = g.tall ? "column" : "row";
-			const html = (RENDER[page] || pageOverview)(f, g);
+			const renderPage = () => (RENDER[page] || pageOverview)(f, g);
+			const wanted = densOverride || String(setting("density", "normal"));
+			if (wanted === "auto") {
+				// Try each layout, lightest first, and keep the first where every list fits. Only
+				// again when the page, the slot or the number of rows changes, not every second.
+				const sizes = [f.connections, f.nodes, f.guests, f.storage, f.backups, f.unprotected, f.remotes].map((a) => a.length).join();
+				const key = page + "|" + g.w + "x" + g.h + "|" + sizes;
+				if (key !== autoKey) {
+					autoKey = key; autoDens = "icons";
+					const saved = offsets; offsets = {};
+					for (const d of ["normal", "compact"]) {
+						dens = d;
+						$("body").innerHTML = renderPage(); fitLists();
+						const over = Array.from(document.querySelectorAll(".list[data-total]:not([data-single])"))
+							.some((l) => Number(l.dataset.shown || 0) < Number(l.dataset.total));
+						if (!over) { autoDens = d; break; }
+					}
+					offsets = saved; lastHtml = "";
+				}
+				dens = autoDens;
+			} else dens = DENSITIES.includes(wanted) ? wanted : "normal";
+			const html = renderPage();
 			if (html !== lastHtml) { $("body").innerHTML = html; lastHtml = html; lastFitKey = ""; }
 			const fitKey = html + g.w + "x" + g.h;
 			if (fitKey !== lastFitKey) { fitLists(); lastFitKey = fitKey; }
@@ -646,6 +742,10 @@
 			if (!target) return;
 			const tab = target.closest("[data-tab]");
 			if (tab) { currentTab = tab.dataset.tab; render(); return; }
+			if (target.closest(".header")) {
+				densOverride = DENSITIES[(DENSITIES.indexOf(dens) + 1) % DENSITIES.length];
+				lastHtml = ""; render(); return;
+			}
 			const block = target.closest("[data-list]");
 			if (block) {
 				const id = block.dataset.list;
@@ -661,7 +761,12 @@
 		else { document.addEventListener("touchstart", onPress, { passive: true }); document.addEventListener("mousedown", onPress); }
 
 		// ---- iCUE lifecycle ----
-		function onIcueDataUpdated() { applyStyles(); lastHtml = ""; lastTabsHtml = ""; render(); }
+		function onIcueDataUpdated() {
+			// A new Layout setting replaces a layout chosen by tapping the title bar.
+			const ds = String(setting("density", "normal"));
+			if (ds !== densSetting) { densSetting = ds; densOverride = null; autoKey = ""; }
+			applyStyles(); lastHtml = ""; lastTabsHtml = ""; render();
+		}
 		const handlers = { onDataUpdated: onIcueDataUpdated, onICUEInitialized: onIcueDataUpdated };
 		// iCUE declares icueEvents as a global variable; in a plain browser it is undeclared.
 		try { icueEvents = handlers; } catch (e) { window.icueEvents = handlers; }

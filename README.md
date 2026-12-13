@@ -30,8 +30,9 @@ Built for homelab and personal use, not for production systems: a glance at your
 
 **On the Edge**
 - Any slot size, across or upright.
+- Three layouts for long lists: **Normal**; **Compact**, the rows in two or more columns with CPU and RAM stacked; **Icons**, one small tile per guest, node or storage with CPU and RAM as coloured dots. **Auto** picks the first that fits everything.
 - Show every connection, or one per widget; filter the guests (running, stopped, VMs, containers).
-- Touch: tap a tab to turn the page, tap a long list for its next rows. A dot on a tab says something there needs you. The overview comes back after two minutes untouched.
+- Touch: tap a tab to turn the page, tap a long list for its next rows, tap the title bar to switch layout. A dot on a tab says something there needs you. The overview comes back after two minutes untouched.
 - 12- or 24-hour clock, your own text, accent and background colours.
 - It says what is missing instead of going blank: `pvestatus` not running, nothing configured, which connection stopped answering and how old its last figures are.
 

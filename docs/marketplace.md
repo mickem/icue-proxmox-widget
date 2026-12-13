@@ -34,8 +34,9 @@ Built for homelab and personal use, not for production systems: a glance at your
 **On the Edge**
 
 - Any slot size, across or upright. Show the overview with page tabs, or one page per widget, and place several.
+- Three layouts for long lists: **Normal**; **Compact**, the rows in two or more columns with CPU and RAM stacked; **Icons**, one small tile per guest, node or storage with CPU and RAM as coloured dots. **Auto** picks the first that fits everything.
 - Show every connection, or one per widget. Filter the guests: running, stopped, VMs or containers.
-- Touch: tap a tab to turn the page, tap a long list for its next rows. A dot on a tab says something there needs you.
+- Touch: tap a tab to turn the page, tap a long list for its next rows, tap the title bar to switch layout. A dot on a tab says something there needs you.
 - A 12- or 24-hour clock, and your own text, accent and background colours.
 - It says what is missing instead of going blank: the companion app not running, no server configured, or which connection stopped answering, with the age of its last figures.
 
